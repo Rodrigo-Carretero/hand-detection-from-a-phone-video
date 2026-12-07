@@ -1,0 +1,37 @@
+video,config,deteccion_visible,falsos_positivos,deteccion_total,temblor,f1,eventos_pred,aciertos,eventos_reales,cuadros_visibles,cuadros
+1_BuenaLuz,MediaPipe sin cambios,50.4,0.0,43.8,4.15,0.0,11,0,10,1155,1329
+1_BuenaLuz,Sistema completo,80.3,0.0,69.8,0.83,60.0,10,6,10,1155,1329
+1_BuenaLuz,sin recorte y ampliacion,50.4,0.0,43.8,0.79,22.2,8,2,10,1155,1329
+1_BuenaLuz,sin Kalman+RTS,80.3,0.0,69.8,14.05,50.0,10,5,10,1155,1329
+1_BuenaLuz,sin verificacion (fondo+tamano),86.7,2.3,75.6,0.84,50.0,10,5,10,1155,1329
+1_BuenaLuz,sin iluminacion (gamma+CLAHE),78.8,0.0,68.5,0.81,60.0,10,6,10,1155,1329
+1_BuenaLuz,k-medias con todos los cuadros,80.3,0.0,69.8,0.83,60.0,10,6,10,1155,1329
+1_BuenaLuz,adelanto fijo de 6 cuadros,80.3,0.0,69.8,0.83,60.0,10,6,10,1155,1329
+1_BuenaLuz,ambos (primera version),80.3,0.0,69.8,0.83,60.0,10,6,10,1155,1329
+2_PocaLuz,MediaPipe sin cambios,18.3,0.0,13.8,9.22,0.0,3,0,10,737,978
+2_PocaLuz,Sistema completo,46.7,1.2,35.5,1.4,44.4,8,4,10,737,978
+2_PocaLuz,sin recorte y ampliacion,18.3,0.0,13.8,1.61,0.0,2,0,10,737,978
+2_PocaLuz,sin Kalman+RTS,46.7,1.2,35.5,23.43,0.0,2,0,10,737,978
+2_PocaLuz,sin verificacion (fondo+tamano),67.6,6.6,52.6,1.45,33.3,8,3,10,737,978
+2_PocaLuz,sin iluminacion (gamma+CLAHE),45.0,1.7,34.4,1.45,12.5,6,1,10,737,978
+2_PocaLuz,k-medias con todos los cuadros,46.7,1.2,35.5,1.4,0.0,2,0,10,737,978
+2_PocaLuz,adelanto fijo de 6 cuadros,46.7,1.2,35.5,1.4,22.2,8,2,10,737,978
+2_PocaLuz,ambos (primera version),46.7,1.2,35.5,1.4,0.0,2,0,10,737,978
+3_MovRapido,MediaPipe sin cambios,56.2,0.0,18.4,11.59,0.0,0,0,10,324,990
+3_MovRapido,Sistema completo,72.8,0.5,24.1,4.47,33.3,8,3,10,324,990
+3_MovRapido,sin recorte y ampliacion,56.2,0.0,18.4,4.25,33.3,8,3,10,324,990
+3_MovRapido,sin Kalman+RTS,72.8,0.5,24.1,30.52,40.0,10,4,10,324,990
+3_MovRapido,sin verificacion (fondo+tamano),82.7,6.2,31.2,4.88,40.0,10,4,10,324,990
+3_MovRapido,sin iluminacion (gamma+CLAHE),79.9,1.8,27.4,4.65,33.3,8,3,10,324,990
+3_MovRapido,k-medias con todos los cuadros,72.8,0.5,24.1,4.47,0.0,0,0,10,324,990
+3_MovRapido,adelanto fijo de 6 cuadros,72.8,0.5,24.1,4.47,11.1,8,1,10,324,990
+3_MovRapido,ambos (primera version),72.8,0.5,24.1,4.47,0.0,0,0,10,324,990
+promedio,MediaPipe sin cambios,41.6,0.0,25.3,8.32,0.0,14,0,30,2216,3297
+promedio,Sistema completo,66.6,0.6,43.1,2.23,45.9,26,13,30,2216,3297
+promedio,sin recorte y ampliacion,41.6,0.0,25.3,2.22,18.5,18,5,30,2216,3297
+promedio,sin Kalman+RTS,66.6,0.6,43.1,22.67,30.0,22,9,30,2216,3297
+promedio,sin verificacion (fondo+tamano),79.0,5.0,53.1,2.39,41.1,28,12,30,2216,3297
+promedio,sin iluminacion (gamma+CLAHE),67.9,1.2,43.4,2.3,35.3,24,10,30,2216,3297
+promedio,k-medias con todos los cuadros,66.6,0.6,43.1,2.23,20.0,12,6,30,2216,3297
+promedio,adelanto fijo de 6 cuadros,66.6,0.6,43.1,2.23,31.1,26,9,30,2216,3297
+promedio,ambos (primera version),66.6,0.6,43.1,2.23,20.0,12,6,30,2216,3297

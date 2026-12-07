@@ -1,0 +1,10 @@
+{
+  "sujeto": "20200709-subject-01",
+  "videos": 800,
+  "umbral_mov": 0.005,
+  "params_levantar": {
+    "frac": 0.0,
+    "retraso": 2,
+    "min_pico": 0.3
+  }
+}

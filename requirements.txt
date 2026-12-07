@@ -1,0 +1,5 @@
+mediapipe>=0.10.14
+opencv-python>=4.8
+numpy>=1.24
+pyyaml>=6.0
+matplotlib>=3.7  # solo para reporte/figuras.py

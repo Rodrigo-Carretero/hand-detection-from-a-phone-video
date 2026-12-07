@@ -1,0 +1,7 @@
+config,deteccion,falsos_positivos,pck10,pck10_detectados,temblor,f1,precision,recall,cuadros_visibles,agarres
+MediaPipe sin cambios + detector sencillo,89.95,19.12,61.99,68.92,2.87,28.1,38.12,22.25,52014,800
+Sistema completo,93.61,23.82,63.34,67.66,0.92,82.62,83.25,82.0,52014,800
+sin recorte y ampliacion,89.95,19.12,62.3,69.25,0.9,81.73,82.99,80.5,52014,800
+sin Kalman+RTS,93.61,23.82,63.07,67.38,3.61,74.31,74.87,73.75,52014,800
+sin verificacion (fondo+tamano),95.44,34.36,63.35,66.37,1.01,77.51,77.9,77.12,52014,800
+MediaPipe sin cambios + nuestro detector de agarre,89.95,19.12,61.99,68.92,2.87,81.73,82.99,80.5,52014,800

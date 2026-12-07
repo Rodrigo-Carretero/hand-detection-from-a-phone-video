@@ -1,0 +1,11 @@
+python correr.py --entrada profe.mp4 --salida salida_profe
+
+Abre una segunda terminal, lanzar MediaPipe solo, para la comparación:
+
+powershell
+python correr.py --entrada profe.mp4 --salida base_profe --base
+
+El sistema tarda ~2.5 min por cada 30 s de video.
+
+Correr:
+python lado_a_lado.py --video profe.mp4 --base base_profe --sistema salida_profe --salida profe_lado_a_lado.mp4

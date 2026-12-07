@@ -1,0 +1,392 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot]{babel}
+\usepackage{mathptmx}
+\renewcommand{\ttdefault}{txtt}
+\usepackage[letterpaper,left=0.72in,right=0.72in,top=0.75in,bottom=0.85in,columnsep=0.25in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[font=footnotesize,labelsep=period]{caption}
+\usepackage{url}
+
+\sisetup{output-decimal-marker={.}}
+\captionsetup[figure]{name=Fig.}
+\captionsetup[table]{name=TABLA,justification=raggedright,singlelinecheck=false}
+\renewcommand{\thetable}{\arabic{table}}
+\titleformat{\section}{\centering\normalfont\scshape}{\Roman{section}.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.2ex plus .5ex}{0.8ex}
+\titleformat{\subsection}{\normalfont\itshape}{\Alph{subsection}.}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{1ex plus .5ex}{0.5ex}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+\setlength{\parindent}{1em}
+\setlist{nosep,topsep=3pt,itemsep=2pt}
+\setlist[itemize]{label=\textbullet}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+
+\input{tablas/valores.tex}
+\makeatletter\newcommand{\filas}[1]{\@@input #1 }\makeatother
+\newcommand{\sidex}[2]{\ifnum\dexycb=1 #1\else #2\fi}
+
+\begin{document}
+
+\twocolumn[{%
+\begin{center}
+{\Large Del video de celular a la demostración para robot: seguimiento robusto de la mano y
+detección de agarre/suelta con MediaPipe y técnicas clásicas de visión\par}
+\vspace{10pt}
+{\large Rafael Corro Campos \qquad Rodrigo Daniel Carretero Santamaría\par}
+\vspace{2pt}
+{\normalsize Visión Artificial --- Universidad de las Américas Puebla\par}
+\end{center}
+\vspace{6pt}
+}]
+
+\begin{center}\textsc{Resumen}\end{center}
+\vspace{-4pt}
+\noindent\textit{Para aprender de video humano, un robot necesita saber dónde está la mano y en qué cuadro se cierra y se
+abre. Presentamos un sistema que corre sin GPU y mejora a MediaPipe Hands sin cambios en video vertical de celular.
+Combina cuatro etapas del curso: recorte y ampliación de la región de la mano con un mosaico multiescala, corrección de
+iluminación (gamma + CLAHE), verificación por sustracción de fondo y un filtro de Kalman con suavizador RTS ponderado
+según el origen de cada medición. Para los eventos usamos agrupamiento k-medias de las zonas donde la mano se detiene y
+una máquina de estados. Evaluamos en tres videos propios: buena luz, poca luz y movimiento rápido. Sobre los cuadros con
+mano visible, anotados a mano, la tasa de detección subió de 41.6\,\% a 66.6\,\% con 0.6\,\% de falsos positivos y el
+temblor bajó de 8.32 a 2.23\,px/cuadro$^2$ ($-73$\,\%). El F1 de eventos a $\pm$5 cuadros subió de 0\,\% a 45.9\,\%
+frente al detector sencillo. \sidex{En DexYCB (subject-01) el PCK@10\,px pasó de \dexPckMP\,\% a \dexPck\,\% y el F1 de
+agarre de \dexFOneMP\,\% a \dexFOne\,\%.}{También medimos el sistema en DexYCB (subject-01) con PCK@10\,px.} Reportamos
+también lo que no funcionó.}
+
+\section{Introducción}
+\noindent MediaPipe Hands [1] es el estimador de mano más usado para pasar movimientos humanos a robots, pero falla en
+video común. En [2] no encontró la mano en 17.1\,\% de los cuadros, y con oclusión el éxito cayó de 86.7\,\% a 9.3\,\%.
+En [3] pierde al menos la mitad de las manos con desenfoque y falla con poca luz. El reto tiene dos objetivos:
+(1)~encontrar la mano en más cuadros con 21 puntos estables y precisos, y (2)~marcar el cuadro de \textit{agarrar} y el
+de \textit{soltar}. El sistema se ejecuta con un solo comando (\texttt{python correr.py -{}-entrada <video> -{}-salida
+<carpeta>}) y escribe \texttt{puntos.csv} y \texttt{eventos.csv}.
+
+\section{Datos}
+\noindent Grabamos tres videos con celular, en formato vertical (480$\times$856) y a $\approx$30\,fps. En cada uno se
+pasan 5 objetos (encendedor, control de TV, control de consola, cargador y cámara) de una caja a otra:
+\begin{enumerate}[leftmargin=2.2em]
+\item \textbf{Buena luz} y movimiento normal: 44\,s (1329 cuadros).
+\item \textbf{Poca luz}: 33\,s (978 cuadros).
+\item \textbf{Movimiento rápido}, con buena luz: 33\,s (990 cuadros). Cada traslado se hace a velocidad máxima, con la
+mano borrosa, y entre traslados la mano descansa fuera de cuadro.
+\end{enumerate}
+\noindent En cada video se anotaron a mano los 10 eventos: \textit{agarrar} cuando el objeto empieza a levantarse y
+\textit{soltar} cuando la mano se separa del objeto ya dejado. También se anotaron a mano los \textit{cuadros con mano
+visible}: los tramos en que la mano está dentro del cuadro, aunque la tape en parte el objeto o la caja (1155, 737 y 324
+cuadros). No cuentan los cuadros del final de los videos 1 y 2 en que el dedo de quien graba tapa la lente. Con esta
+anotación la detección se mide solo donde hay mano y se pueden contar los falsos positivos. Las anotaciones están en
+\texttt{anotaciones/}.
+
+Usamos también DexYCB [4] (subject-01, 12\,GB): 100 secuencias vistas por 8 cámaras fijas (640$\times$480) en las que la
+persona toma un objeto de la mesa y lo levanta. Cada cuadro trae los 21 puntos de la mano (\texttt{joint\_2d}) y la pose de
+los objetos (\texttt{pose\_y}). Un cuadro tiene mano visible si su etiqueta es válida y al menos 11 de los 21 puntos caen
+dentro de la imagen, y el agarre real es el primer cuadro en que el objeto tomado se aleja más de 5\,mm de su posición
+inicial. \texttt{correr.py} acepta directamente las carpetas de DexYCB, de las que lee solo las imágenes
+\texttt{color\_*.jpg}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/diagrama.png}
+\caption{Diagrama de bloques del sistema. El detector de eventos se elige solo: zonas A/B en video y arranque tras la
+pausa en carpetas de DexYCB.}
+\label{fig:bloques}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/preproc.png}
+\caption{Preprocesamiento en un cuadro con poca luz (cuadro 441). Izquierda: original. Centro: gamma automática + CLAHE
+en el canal $L$. Derecha: mosaico multiescala; en magenta los recortes de lado completo y en amarillo los de 2/3 del
+ancho, cada uno ampliado antes de pasarlo a MediaPipe.}
+\label{fig:preproc}
+\end{figure}
+
+\section{Método}
+\noindent La Fig.~\ref{fig:bloques} resume el sistema. Cada etapa se puede apagar desde la línea de comandos para la
+ablación.
+
+\subsection{Línea base}
+\noindent MediaPipe Hand Landmarker en modo video (con su seguimiento interno), \texttt{num\_hands=1} y umbrales de 0.5.
+Es la misma línea base contra la que se califica.
+
+\subsection{Recorte y ampliación (tema 2.6)}
+\noindent En el video vertical la mano ocupa poco del cuadro. El detector de palma de MediaPipe reduce la imagen a
+192$\times$192, así que la mano queda en pocos píxeles. Cuando la línea base no encuentra mano: (a)~recortamos un cuadrado
+alrededor de la última posición conocida (escala $2+0.1\,\mathrm{edad}$, hasta 15 cuadros de antigüedad), lo ampliamos
+a 320\,px y volvemos a detectar; (b)~si no hay posición previa o falla, recorremos un \textit{mosaico multiescala} de
+recortes cuadrados traslapados (lado igual al ancho y a 2/3 del ancho, con paso de medio lado), cada uno ampliado a
+256\,px (Fig.~\ref{fig:preproc}).
+
+\subsection{Corrección de iluminación (tema 2.4)}
+\noindent Aplicada a los recortes: gamma automática $\gamma=\ln 0.45/\ln\bar L$ si la luminancia media $\bar L<0.40$,
+seguida de CLAHE (límite 2.5, rejilla 8$\times$8) en el canal $L$ de LAB. No se aplica al cuadro completo, porque ahí
+empeoró el seguimiento interno de MediaPipe (detección de 18.6\,\% a 5.2\,\% en poca luz, en una prueba preliminar).
+
+\subsection{Verificación por fondo y tamaño (temas 3.5, 4.3)}
+\noindent El mosaico genera falsos positivos, por ejemplo el dibujo de un sol en la caja. El fondo se modela con la
+\textit{mediana temporal} de un cuadro de cada 10. Una detección por recorte se acepta solo si (i)~al menos 30\,\% de los
+píxeles dentro de su casco convexo difieren del fondo ($|I-B|>25$, con apertura morfológica 3$\times$3), y (ii)~la
+diagonal de su caja está entre 0.35 y 2.5 veces la mediana de las detecciones de la línea base.
+
+\subsection{Filtro de Kalman ponderado + RTS (tema 6.1)}
+\noindent Cada una de las 42 coordenadas sigue un modelo de velocidad constante con ruido de proceso $q=4$. El ruido de
+medición depende del origen: $r=9$\,px$^2$ ($\sigma=3$\,px) si la detección viene de MediaPipe en el cuadro completo y
+$r=400$\,px$^2$ ($\sigma=20$\,px) si viene de un recorte, que es menos confiable. Tras el filtrado hacia adelante, el
+suavizador Rauch--Tung--Striebel [5] usa también los cuadros futuros, lo que es válido porque el video completo está
+disponible. Los huecos de hasta 10 cuadros ($\approx$0.33\,s) se rellenan con la estimación suavizada y los más largos se
+dejan vacíos.
+
+\subsection{Detección de agarre y suelta (tema 5.1)}
+\noindent El descriptor de posición es el centro de la palma (muñeca y bases de los dedos), y el de movimiento es su
+velocidad entre cuadros consecutivos, normalizada por el tamaño de la palma.
+\begin{enumerate}[leftmargin=2.2em]
+\item Un k-medias con $k=2$ sobre los cuadros \textit{lentos} (velocidad $\le$ mediana) encuentra las dos zonas donde la
+mano se detiene: \textit{recoger} (A) y \textit{dejar} (B). Usar solo los cuadros lentos evita que el trayecto de entrada
+de la mano jale los centros.
+\item Un cuadro pertenece a una zona si está a menos de $0.3\,d_{AB}$ de su centro. Las visitas de menos de 3 detecciones
+se descartan.
+\item La zona A es la de la primera visita de al menos 15 cuadros.
+\item Una máquina de estados marca \textit{agarrar} al salir de A, porque la mano se va con el objeto, y \textit{soltar}
+al salir de B.
+\item El evento se adelanta $\min(6,\,0.15\,\ell)$ cuadros, donde $\ell$ es la duración de la visita: la mano se cierra o
+se abre un poco antes de salir, y menos cuanto más rápido es el movimiento.
+\end{enumerate}
+\noindent Esta regla no necesita ver el objeto y sigue funcionando cuando la mano sale del cuadro en B.
+
+\subsection{Agarre en DexYCB (tema 5.1)}
+\noindent En DexYCB hay un solo agarre por secuencia y no hay dos zonas. Con el mismo descriptor de velocidad, el perfil
+es alcance (rápido), pausa para cerrar la mano junto al objeto (lento) y levantamiento (rápido otra vez), y el objeto
+empieza a moverse cuando arranca el levantamiento. Buscamos el valle de velocidad más profundo con movimiento antes y
+después (pico $\ge 0.4\max v$ en ambos lados) y marcamos \textit{agarrar} en el primer cuadro en que la velocidad vuelve
+a subir una fracción $f$ de la diferencia con el pico siguiente. $f$, un retraso y el umbral del pico se fijan con
+subject-01, el sujeto de desarrollo. \texttt{correr.py} usa este detector cuando la entrada es una carpeta de DexYCB y el
+de las zonas A/B en cualquier video.
+
+\section{Resultados}
+\noindent\textbf{Métricas.} \textit{Detección}: \% de cuadros con mano visible (anotada) en que el sistema entrega puntos
+en \texttt{puntos.csv}. \textit{FP}: \% de cuadros \textit{sin} mano en que entrega puntos. \textit{Temblor}: media de
+$\lVert\mathbf p_{t+1}-2\mathbf p_t+\mathbf p_{t-1}\rVert$ sobre los 21 puntos. \textit{F1}: eventos a $\pm$5 cuadros del
+real, con la misma etiqueta. \textit{PCK@10\,px} (solo DexYCB): puntos a 10\,px o menos de \texttt{joint\_2d}; un cuadro
+con mano visible sin detección cuenta como 21 puntos fallados. Como el evaluador oficial no se usó sobre nuestros videos,
+implementamos el detector sencillo de referencia: marca un evento cuando la mano se detiene y alterna las etiquetas (en
+video propio no tenemos la posición del objeto). En DexYCB marca el agarre cuando la mano de MediaPipe se detiene a menos
+de 1.5 palmas del centro del objeto proyectado desde \texttt{pose\_y}.
+
+\begin{table}[t]
+\caption{Resultados por video: MediaPipe sin cambios contra el sistema}
+\label{tab:videos}
+\centering\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lccccccc}
+\toprule
+ & \multicolumn{2}{c}{Detección (\%)$\uparrow$} & FP (\%) & \multicolumn{2}{c}{Temblor$\downarrow$} & \multicolumn{2}{c}{F1 (\%)$\uparrow$} \\
+Video & MP & Nuestro & Nuestro & MP & Nuestro & Sencillo & Nuestro \\
+\midrule
+\filas{tablas/por_video.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Ablación (promedio de los 3 videos): resultado al quitar o cambiar cada etapa}
+\label{tab:ablacion}
+\centering\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Configuración & Det. (\%) & FP (\%) & Temblor & F1 (\%) \\
+\midrule
+\filas{tablas/ablacion.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{figs/resultados.png}
+\caption{Comparación por video. Rojo: MediaPipe sin cambios (y detector sencillo para F1). Verde: nuestro sistema. La
+detección se mide sobre los cuadros con mano visible.}
+\label{fig:resultados}
+\end{figure*}
+
+La Tabla~\ref{tab:videos} y la Fig.~\ref{fig:resultados} muestran que el sistema supera a MediaPipe en detección y
+temblor en los tres videos, y al detector sencillo en F1 en los tres, por 45.9 puntos en promedio. Al medir la detección
+solo en los cuadros con mano visible deja de ser una cota inferior: sube de 41.6\,\% a 66.6\,\% y el sistema reporta
+mano en solo 0.6\,\% de los cuadros sin mano. En el video rápido la mano está en 33\,\% de los cuadros, por eso antes
+su detección parecía de 24.1\,\%; sobre los cuadros con mano es 72.8\,\%. La Tabla~\ref{tab:ablacion} mide el aporte de
+cada etapa:
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{Recorte y ampliación}: es la etapa que más aporta. Sube la detección 25.0 puntos y sin ella el F1 cae de
+45.9 a 18.5\,\%, porque los eventos requieren seguir la mano entre las dos cajas.
+\item \textbf{Kalman + RTS}: sin él, los recortes producen puntos que saltan (temblor 22.7) y el F1 baja a 30.0\,\%.
+Darle menos peso a los recortes ($r=400$ contra $r=9$) es clave: con el mismo $r$ para todas las mediciones, el temblor
+era 3.96 y el F1 37.4\,\%.
+\item \textbf{Verificación}: quita detecciones falsas. Sin ella la detección sube a 79.0\,\%, pero los falsos positivos
+pasan de 0.6 a 5.0\,\%, el temblor sube y el F1 baja 4.8 puntos.
+\item \textbf{Iluminación}: aporta 10.6 puntos de F1, casi todos con poca luz (de 12.5 a 44.4\,\%), y reduce a la mitad
+los falsos positivos (de 1.2 a 0.6\,\%), pero no mejora la detección (ver Sección~V).
+\item \textbf{Los dos cambios del k-medias}, medidos por separado: usar solo los cuadros lentos es el decisivo. Con todos
+los cuadros el F1 se queda en 20.0\,\% con cualquier adelanto. Con los cuadros lentos y adelanto fijo de 6 cuadros sube a
+31.1\,\%, y el adelanto que depende de la visita suma 14.8 puntos más, casi todos con poca luz (\kmFijoPoca{} a
+44.4\,\%) y movimiento rápido (\kmFijoRapido{} a 33.3\,\%), donde las visitas son cortas. Con buena luz ninguno de los dos
+cambia el F1 (\kmTodosBuena\,\%).
+\end{itemize}
+
+\begin{table}[t]
+\caption{Eventos con buena luz: anotación manual contra el sistema (cuadros)}
+\label{tab:eventos}
+\centering\footnotesize
+\begin{tabular}{lrrrc}
+\toprule
+Evento & Real & Nuestro & Error & $\le$5 \\
+\midrule
+agarrar 1 & 185 & 171 & $-14$ & \\
+soltar 1 & 285 & 288 & $+3$ & \checkmark \\
+agarrar 2 & 405 & 406 & $+1$ & \checkmark \\
+soltar 2 & 548 & 553 & $+5$ & \checkmark \\
+agarrar 3 & 655 & 643 & $-12$ & \\
+soltar 3 & 785 & 779 & $-6$ & \\
+agarrar 4 & 875 & 860 & $-15$ & \\
+soltar 4 & 995 & 992 & $-3$ & \checkmark \\
+agarrar 5 & 1075 & 1075 & $0$ & \checkmark \\
+soltar 5 & 1225 & 1228 & $+3$ & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Fig.~\ref{fig:tiempo} explica las diferencias de F1 y marca en qué cuadros se ve la mano. Con buena luz, los 10 eventos
+predichos coinciden en orden y etiqueta con los reales (Tabla~\ref{tab:eventos}): 6 caen dentro de $\pm$5 cuadros y con
+$\pm$10 el F1 sube a 70\,\%. Con movimiento rápido, el detector sencillo no marca ningún evento porque la mano nunca se
+detiene lo suficiente.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/linea_tiempo.png}
+\caption{Línea de tiempo de eventos: anotación manual (Real), nuestro detector y el detector sencillo. En gris, los
+cuadros con mano visible según la anotación manual; en verde, los cuadros donde nuestro sistema encuentra la mano (el gris
+que queda a la vista son cuadros con mano que el sistema no encontró). Con buena luz, nuestro detector recupera los 10
+eventos alternados correctamente. El detector sencillo dispara en pausas del transporte o, con movimiento rápido, nunca.}
+\label{fig:tiempo}
+\end{figure*}
+
+\begin{table}[t]
+\caption{DexYCB subject-01\sidex{ (\dexSecuencias{} secuencias, \dexVideos{} videos de cámara)}{}: MediaPipe
+sin cambios contra el sistema}
+\label{tab:dexycb}
+\centering\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lcccc}
+\toprule
+Configuración & Det. (\%) & PCK@10 & Temblor & F1 (\%) \\
+\midrule
+\filas{tablas/dexycb.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{DexYCB.} La Tabla~\ref{tab:dexycb} es la medición del ranking: el mismo \texttt{correr.py} corrido
+sobre cada carpeta de cámara de subject-01, contra MediaPipe sin cambios y el detector sencillo.
+La detección pasa de \dexDetMP\,\% a \dexDet\,\%, el PCK@10\,px de \dexPckMP\,\% a \dexPck\,\%, el temblor de
+\dexTbMP{} a \dexTb{} ($-68$\,\%) y el F1 de agarre de \dexFOneMP\,\% a \dexFOne\,\% (precisión \dexPrec\,\%, recall
+\dexRec\,\%). En DexYCB la mano sale grande y la cámara está fija, así que MediaPipe ya la encuentra en 90\,\% de los
+cuadros y el recorte aporta menos que en video de celular. La mejora de PCK viene de encontrar la mano en más cuadros: en
+los cuadros detectados el PCK baja de \dexPckDetMP\,\% a \dexPckDet\,\%, porque los puntos de los recortes son menos
+precisos (sin recorte queda en \dexPckDetSinRec\,\%). La mayor parte del F1 viene del detector de agarre: con los puntos de
+MediaPipe sin cambios ya da \dexFOneNuestroDet\,\%, y el Kalman suma porque sin él baja a \dexFOneSinKalman\,\%. En los
+cuadros que la etiqueta no marca con mano visible, el sistema entrega puntos en \dexFP\,\% contra \dexFPMP\,\% de
+MediaPipe, y sin verificación en \dexFPSinVer\,\%. Los parámetros del detector de agarre se fijaron con este mismo sujeto,
+así que su F1 es optimista; el ranking se mide con otras personas.
+
+\subsection{Implementación}
+\noindent Python 3, OpenCV, NumPy y MediaPipe Tasks 0.10. Las etapas están en \texttt{correr.py}; \texttt{evaluar.py}
+genera la ablación de los videos propios, \texttt{evaluar\_dexycb.py} la de DexYCB y \texttt{lado\_a\_lado.py} el video
+comparativo. Todo corre en CPU, a unos 2.5\,min por cada 30\,s de video en 2 núcleos; los 800 videos de subject-01
+tardan unos 20\,min con 8 procesos. Las etapas de recorte solo se ejecutan en los cuadros donde la línea base falla.
+
+\section{Análisis de fallas}
+\noindent\textbf{Lo que no funcionó.} (1)~\textit{La iluminación no mejora la detección}: con ella la detección baja 1.3
+puntos en promedio y 7.1 en el video rápido, aunque deja la mitad de falsos positivos. En el cuadro completo empeoró a
+MediaPipe, así que solo la conservamos en los recortes. Su aporte real es en eventos con poca luz. (2)~\textit{Poca luz}:
+entre los cuadros 520 y 760 la mano casi no se detecta y se pierde un traslado completo. Además hay falsos positivos
+(Fig.~\ref{fig:fallas}, izquierda). (3)~\textit{Movimiento rápido}: la mano entra al cuadro pasando sobre la caja B, y esa
+pasada se marca como una suelta falsa (cuadros 214 y 862). Además, la mano sale de la caja B por el borde derecho, así que
+las sueltas reales se marcan antes de tiempo. (4)~\textit{La mano sale del cuadro} en el video vertical. Esto limita la
+detección y degrada la precisión de los puntos (Fig.~\ref{fig:fallas}, derecha). En DexYCB los puntos que vienen de los
+recortes también son menos precisos: el PCK en cuadros detectados baja 1.3 puntos frente a MediaPipe. (5)~\textit{Detectores de eventos
+descartados}: (a)~la apertura de la mano con reglas difusas casi no cambia al tomar objetos grandes, como los controles;
+(b)~las pausas de velocidad también ocurren durante el transporte; (c)~nuestra primera versión del k-medias, que usaba
+todos los cuadros y un adelanto fijo de 6 cuadros, separaba ``mano entrando'' de ``mano en las cajas'' y daba F1 de
+20.0\,\%, contra 45.9\,\% de la versión final (Tabla~\ref{tab:ablacion}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/aciertos.png}
+\caption{Aciertos. Izquierda: buena luz, cuadro 766; MediaPipe (rojo) no encuentra la mano que sujeta el control y el
+recorte sí. Derecha: poca luz, cuadro 441; el mosaico ampliado con gamma/CLAHE recupera la mano.}
+\label{fig:aciertos}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/rapido.png}
+\caption{Movimiento rápido, cuadros 498 y 665: con la mano borrosa, MediaPipe no la encuentra; el sistema sí y marca el
+agarre.}
+\label{fig:rapido}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fallas.png}
+\caption{Fallas. Izquierda: poca luz, cuadro 874; falso positivo sobre el cordón de la chamarra, que pasa la verificación
+porque se mueve respecto al fondo. Derecha: buena luz, cuadro 530; la mano sale por el borde y los puntos quedan
+comprimidos y mal ubicados.}
+\label{fig:fallas}
+\end{figure}
+
+\section{Cumplimiento de reglas y reproducibilidad}
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{Sin entrenamiento con datos de prueba}: no se entrena ningún modelo; MediaPipe se usa tal cual. Los
+parámetros (umbrales, $q$, $r$, radio de zona y adelanto) se fijaron con nuestros propios videos, y los del agarre en
+DexYCB con subject-01; nunca con datos de evaluación.
+\item \textbf{Sin correcciones manuales}: \texttt{puntos.csv} y \texttt{eventos.csv} salen directamente de
+\texttt{correr.py}. Las únicas anotaciones manuales son la verdad de terreno: los eventos y los cuadros con mano visible.
+\item \textbf{CPU}: no se usa GPU. El modelo de MediaPipe está en \texttt{modelos/} del repositorio; si falta,
+\texttt{correr.py} lo descarga la primera vez, y el \texttt{LEEME.md} explica cómo bajarlo a mano.
+\item \textbf{Un comando}: \texttt{python correr.py -{}-entrada <video> -{}-salida <carpeta>}. Las banderas
+\texttt{-{}-base}, \texttt{-{}-sin-luz}, \texttt{-{}-sin-recorte}, \texttt{-{}-sin-kalman}, \texttt{-{}-sin-verificacion},
+\texttt{-{}-kmedias-todos} y \texttt{-{}-adelanto-fijo} reproducen cada fila de la ablación.
+\end{itemize}
+
+\section{Conclusiones}
+\noindent Con técnicas clásicas y sin GPU, el sistema supera a MediaPipe en video vertical de celular en las tres
+condiciones: sube la detección de 41.6\,\% a 66.6\,\% de los cuadros con mano, con 0.6\,\% de falsos positivos, reduce el
+temblor 73\,\% y detecta agarres y sueltas con F1 de 45.9\,\%, contra 0\,\% del detector sencillo.\sidex{ En DexYCB
+lleva el PCK@10\,px de \dexPckMP\,\% a \dexPck\,\% y el F1 de agarre de \dexFOneMP\,\% a \dexFOne\,\%.}{} Los componentes
+clave son ampliar la región de la mano antes del modelo, darle a esas detecciones un peso adecuado en el filtro de Kalman
+y buscar las zonas de recoger y dejar solo donde la mano se detiene. El trabajo futuro incluye sustituir el umbral de
+fondo por segmentación de piel adaptativa, usar la pose del objeto (\texttt{pose\_y}) para los agarres y grabar en
+horizontal para que la mano no salga del cuadro.
+
+\begin{center}\textsc{Referencias}\end{center}
+\vspace{-6pt}
+{\footnotesize
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=3pt]
+\item Google, ``MediaPipe Hand Landmarker -- guía para Python,'' ai.google.dev, 2025.
+\item ``Vision-based hand shadowing for robotic manipulation via inverse kinematics,'' arXiv:2603.11383, 2026.
+\item ``Robustness evaluation in hand pose estimation models using metamorphic testing,'' arXiv:2303.04566, 2023.
+\item Y.-W. Chao \textit{et al.}, ``DexYCB: A benchmark for capturing hand grasping of objects,'' in \textit{Proc. CVPR},
+2021.
+\item H. E. Rauch, F. Tung, C. T. Striebel, ``Maximum likelihood estimates of linear dynamic systems,'' \textit{AIAA J.},
+3(8), 1965.
+\item K. Zuiderveld, ``Contrast limited adaptive histogram equalization,'' \textit{Graphics Gems IV}, 1994.
+\end{enumerate}}
+
+\end{document}

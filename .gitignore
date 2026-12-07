@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+resultados_dexycb/cache/
+resultados_dexycb/salidas/
+reporte/*.aux
+reporte/*.log
+reporte/*.out
+reporte/reporte.pdf
+*.part
+.vscode/
+resultados_para_entregar.zip
